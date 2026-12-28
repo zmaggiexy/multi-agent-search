@@ -1,4 +1,4 @@
-# Opponent modeling in Capture the Flag
+# Opponent modeling in Partially Observable Multi-Agent Games (Capture the Flag)
 
 A two-agent team for the COMP3270 Capture environment. Both teammates act under partial visibility. Each can see enemies within five Manhattan steps, and the team has 300 individual actions across all four players to collect food and bring it home.
 
