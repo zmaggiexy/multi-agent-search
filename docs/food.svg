@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 260" role="img" aria-labelledby="title desc">
+  <title id="title">Food outcomes across 100 held-out games</title>
+  <desc id="desc">The team scored 80 of 122 pickups and lost 6 to capture. The opponent scored 33 of 200 and lost 90.</desc>
+  <rect width="880" height="260" rx="12" fill="#102337"/>
+  <g font-family="system-ui, sans-serif" font-size="15" fill="#f6fbff">
+    <text x="28" y="39" font-size="21" font-weight="650">What happened to each pickup?</text>
+    <text x="850" y="38" text-anchor="end" fill="#b8cce0">100 held-out games</text>
+    <g font-size="14" fill="#c9d8e6">
+      <rect x="28" y="61" width="13" height="13" rx="2" fill="#56d6bd"/><text x="49" y="73">Banked</text>
+      <rect x="150" y="61" width="13" height="13" rx="2" fill="#ffaf80"/><text x="171" y="73">Lost on capture</text>
+      <rect x="325" y="61" width="13" height="13" rx="2" fill="#9ab6d8"/><text x="346" y="73">Still carried at the end</text>
+    </g>
+    <text x="28" y="125" font-weight="600">Team</text>
+    <text x="28" y="184" font-weight="600">Opponent</text>
+    <g fill="#56d6bd">
+      <rect x="140" y="98" width="252" height="43"/>
+      <rect x="140" y="157" width="103.95" height="43"/>
+    </g>
+    <g fill="#ffaf80">
+      <rect x="392" y="98" width="18.9" height="43"/>
+      <rect x="243.95" y="157" width="283.5" height="43"/>
+    </g>
+    <g fill="#9ab6d8">
+      <rect x="410.9" y="98" width="113.4" height="43"/>
+      <rect x="527.45" y="157" width="242.55" height="43"/>
+    </g>
+    <g fill="#102337" font-weight="700" text-anchor="middle">
+      <text x="266" y="125">80</text><text x="401.45" y="125" font-size="13">6</text><text x="467.6" y="125">36</text>
+      <text x="192" y="184">33</text><text x="385.7" y="184">90</text><text x="648.7" y="184">77</text>
+    </g>
+    <text x="536" y="125">122 total</text><text x="782" y="184">200 total</text>
+    <text x="28" y="236" font-size="14" fill="#b8cce0">The team banked 65.6% of its pickups. The opponent banked 16.5%.</text>
+  </g>
+</svg>
