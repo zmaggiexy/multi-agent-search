@@ -1,72 +1,78 @@
-# Multi-agent search for Capture the Flag
+# Opponent modeling in Capture the Flag
 
-Two teammates, partial visibility, and a 300-action clock. The team uses alpha–beta search to plan raids and predicts how its teammate will act when the two agents see different parts of the board.
+A two-agent team for the COMP3270 Capture environment. Both teammates act under partial visibility. Each can see enemies within five Manhattan steps, and the team has 300 individual actions across all four players to collect food and bring it home.
 
-**Held-out result** · 21 wins, 74 draws, 5 losses · **137–89 match points** against one fixed opponent on 50 new layouts, playing both colors on each.
+**Selected policy · Softmax Expectimax, T = 1.** On 100 layouts played from both colors against one fixed opponent, the team won 70 games, drew 118 and lost 12. It earned **328 match points**, up from 269 for the [original release](https://github.com/zmaggiexy/multi-agent-capture/tree/04b9dae7ad2d50e5efd5dd36b5efbe58c7c23e23).
 
-![Food collected, banked, lost on capture and still carried at game end](docs/food.svg)
+The comparison uses maps we also used for model selection. On **50 new layouts against the original release itself**, the selected team went 10–79–11 and trailed 109–112 on points. There was no clear head-to-head advantage.
 
-The opponent collected 78 more food items. Our team still scored 47 more because it returned a larger share of its pickups safely. Stalemates remain common. **69 of the 100 games ended 0–0.**
+[Experiment report](docs/experiments.md) · [Match records](data/README.md) · [Team code](myTeam.py) · [Analysis](analyze.py)
 
-## Reproduce the analysis
+## What changed when we modeled the opponent?
 
-Python 3.12 and its standard library are sufficient for the included data and tests.
+In the same score-aware search, minimax assumes the most damaging reply. Uniform Expectimax treats every legal reply as equally likely. The selected team scores each move from the opponent's simulated perspective and uses a Softmax distribution over those scores. It still searches every legal reply, including Stop, subject to the compute budget.
+
+| Opponent model | Wins | Draws | Losses | 0–0 | Match points | Food banked |
+|---|---:|---:|---:|---:|---:|---:|
+| Minimax | 40 | 159 | 1 | 157 | 279–162 | 101–8 |
+| Uniform Expectimax | 30 | 89 | 81 | 72 | 179–332 | 137–277 |
+| **Softmax Expectimax** | **70** | **118** | **12** | **115** | **328–154** | **168–51** |
+
+Each row covers the same 200 games by layout, seed and color. Paired totals show our team first. Wins pay 3 points, draws 1 and losses 0. Turning a draw into a win gains two points. Turning one into a loss costs one.
+
+Of the 157 games that ended 0–0 with minimax, the selected policy turned **53 into wins and 10 into losses**. Uniform Expectimax turned 23 into wins and 65 into losses. How the team broke a stalemate mattered more than how often it did so.
+
+![Temperature sweep showing wins, draws, losses and total points on the fixed opponent](docs/temperature.svg)
+
+T = 1 led the temperature sweep. A separate deadline rule reached 335 points but changed only three outcomes in 200 games. We kept the simpler 328-point policy as the default. The [report](docs/experiments.md) includes the higher-scoring run, paired uncertainty estimates, planner ablations and the direct matchup.
+
+## How a move is chosen
+
+1. **Assign roles.** Both agents start on offense. A public invasion flag assigns one responder, favoring a teammate already home, then one without cargo, then the shorter route. Roles affect move ordering and teammate prediction.
+2. **Simulate up to eight actions.** The search runs on every turn. It skips hidden opponents and uses a cached maze-distance table. It models food pickup, deposits, captures and respawns.
+3. **Predict one teammate action.** The teammate ranks legal moves by immediate reward and the position evaluation, seeing only known opponents in its own simulated sight radius.
+4. **Weight opponent replies.** For action $a$, a one-step score $q_a$ determines its probability. The search averages the full continuation values under those probabilities. Our own agent chooses the highest expected return from its perspective.
+
+$$
+P(a\mid s)=\frac{\exp((q_a-\max_b q_b)/T)}{\sum_c \exp((q_c-\max_b q_b)/T)}
+$$
+
+In [myTeam.py](myTeam.py), follow `createTeam`, `Runner.chooseAction` and `_tactical_action`. The nested functions `estimate`, `predict_mate`, `opponent_distribution` and `solve` implement the evaluation and search. The score margin changes the team's appetite for risk. The model uses hand-set weights, with no training on the opponent's actions.
+
+## Reproduce the results
+
+Python 3.12 and the standard library suffice for the data analysis and tests. Run `python3 chart.py` to regenerate the figure. From the repository root run
 
 ```sh
 python3 analyze.py
+python3 analyze.py --compare softmax-1 minimax
+python3 analyze.py --compare softmax-1 original
 python3 -m unittest discover -s tests -v
 ```
 
-[Match data](data/matches.csv) contains 500 development games and 100 held-out games. Each row records the team's color, the layout and seed, and food outcomes for each side. The [analysis](analyze.py) checks food accounting and pairs each red game with the corresponding blue game.
+Use `--details` for side and food breakdowns. The first argument to `--compare` is the candidate. Run `python3 analyze.py data/matches.csv` for the [first study](https://github.com/zmaggiexy/multi-agent-capture/blob/04b9dae7ad2d50e5efd5dd36b5efbe58c7c23e23/README.md).
 
-## How the team decides
+## Play locally
 
-1. **Assign tasks.** Both agents attack by default. A reported invasion triggers one defensive assignment. The planner favors an agent already home, then an unladen one, then the shorter maze route to the threat. When sight is lost, recent food losses and sightings help estimate the return lane.
-2. **Choose a fallback.** Each agent reserves a food target or plans a return or interception. The teammates share their reservations and recent observations.
-3. **Search the local game.** With a visible opponent, the agent simulates movement, pickups, deposits and captures for up to eight individual actions, usually two turns of its own. It skips unseen opponents. Alpha–beta pruning, cached evaluations and a 5,200-node budget limit the work. An internal time check at roughly 105 ms returns control to the fallback.
-4. **Predict the teammate.** At a teammate node the search ranks legal successors by immediate reward plus the team's position evaluation. It follows one branch. The prediction uses only opponents visible in the simulated teammate's view among those known to the acting agent. The previous rule ordering breaks ties.
-
-The [team module](myTeam.py) is the exact file evaluated in the final experiment. Its entry point is `createTeam`. Start with `_assign_response`, `_Arena.move` and `_tactical_action` to follow a decision.
-
-## What changed across experiments?
-
-Each development row covers the same 50 layouts (RANDOM701–750), once per color. A win earns 3 points and a draw earns 1. Points are shown as team–opponent.
-
-| Variant | Change from previous row | W | D | L | Points |
-|---|---|---:|---:|---:|---:|
-| fixed | Initial attack and defense roles, optimal teammate in search | 24 | 52 | 24 | 124–124 |
-| dual | Two attackers and one temporary responder during an invasion | 23 | 64 | 13 | 133–103 |
-| rules | Predict one teammate action by rule priority | 12 | 86 | 2 | 122–92 |
-| greedy | Rank teammate actions by one-step evaluation | 10 | 89 | 1 | 119–92 |
-| final | Reduce the nearest-food distance weight from 0.65 to 0.20 | 25 | 68 | 7 | **143–89** |
-
-The largest gain came from the last change. Across the same layouts, lowering the distance weight turned 18 draws into wins, but also turned 7 draws into losses. The weight affects both the acting agent and its prediction of its teammate. This experiment cannot separate those two effects.
-
-## Held-out evaluation
-
-The final policy was frozen before running RANDOM901–950. All 50 full layouts were new. They contained 32 distinct wall arrangements. Every game used environment seed 0, a 300-action limit and a 0.5-second referee limit per decision.
-
-| Team color | Wins | Draws | Losses | Points | Food banked |
-|---|---:|---:|---:|---:|---:|
-| Red | 6 | 41 | 3 | 59–50 | 28–15 |
-| Blue | 15 | 33 | 2 | 78–39 | 52–18 |
-| **Total** | **21** | **74** | **5** | **137–89** | **80–33** |
-
-Combining both colors on each layout gives **16 ahead, 31 tied, 3 behind** by match points. An exact two-sided sign test on the 19 non-tied layout pairs gives *p* = 0.00443 under equal chances of leading or trailing. The result is specific to this opponent and layout generator. The color imbalance and high draw rate are reasons to test more opponents and map families.
-
-## Run a local match
-
-The game requires the COMP3270 P7 course pack with `runtime/`, `support/` and `projects/` in their original locations. Use a local copy you have permission to run. The following command runs two games against the pack's public demonstration team.
+Live games need an authorized COMP3270 P7 course pack containing `runtime/`, `support/` and `projects/`. The default opponent is its public demonstration team. Run only team files you trust.
 
 ```sh
 python3 play.py --course /path/to/course --first 901 --count 1
 python3 analyze.py local/matches.csv
 ```
 
-For a different matchup, supply `--opponent /path/to/team.py` and an unused `--output local/other.csv`. Only run team modules you trust. To play both colors on all held-out layouts, set `--count 50`.
+To replay the direct matchup from a full Git clone, extract the previous policy to a local file. Choose unused output paths.
 
-The course runtime, the private opponent, historical team modules and original submissions are excluded. The published CSV supports recomputing the results. Replaying the original matchup requires separate access to the opponent and course pack.
+```sh
+mkdir -p local
+git show 04b9dae:myTeam.py > local/original.py
+python3 play.py --course /path/to/course --opponent local/original.py \
+  --first 1301 --count 50 --output local/direct.csv
+python3 analyze.py local/direct.csv
+```
+
+The course pack and private opponent are excluded. Replaying the fixed-opponent trials requires access to both. Wall-clock search limits can change individual decisions across runs.
 
 ## Credits
 
-This is a post-course extension of a COMP3270 Capture agent. The experiments and implementation were developed with AI coding assistance. The course environment builds on the [UC Berkeley Pacman AI projects](https://ai.berkeley.edu/) by John DeNero, Dan Klein, Pieter Abbeel and contributors. The course team provided the Capture interface, referee and layout generator. Please respect the course's academic integrity and redistribution rules.
+This is a post-course extension of a COMP3270 Capture project developed with AI coding assistance. The course environment builds on the [UC Berkeley Pacman AI projects](https://ai.berkeley.edu/) by John DeNero, Dan Klein, Pieter Abbeel and contributors. The course team provided the interface, referee and layout generator. Please respect course integrity and redistribution rules.

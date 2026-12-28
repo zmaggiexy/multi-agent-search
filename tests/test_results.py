@@ -1,14 +1,14 @@
 import unittest
 from collections import Counter
 
-from analyze import load, paired_margins, sign_test, summary
+from analyze import ARCHIVE, load, paired_margins, sign_test, summary
 from play import summarize
 
 
 class MatchData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.groups = load()
+        cls.groups = load(ARCHIVE)
         cls.fresh = cls.groups["held-out", "final"]
 
     def test_splits_and_pairing(self):
