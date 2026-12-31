@@ -24,7 +24,24 @@ class FollowUp(unittest.TestCase):
                 self.assertEqual(len(paired_margins(rows)), len(expected))
                 self.assertTrue(all(0 < r["moves"] <= 300 and r["seed"] == 0 for r in rows))
 
-    def test_selected_policy(self):
+    def test_current_policy(self):
+        rows = load(Path(__file__).resolve().parents[1] / "data" / "current.csv")["comparison", "current"]
+        self.assertEqual(summary(rows), (77, 106, 17, 337, 157))
+        self.assertEqual(sum(r["team_score"] == r["opponent_score"] == 0 for r in rows), 102)
+        self.assertEqual([sum(r[field] for r in rows)
+                          for field in ("team_score", "opponent_score")], [198, 73])
+        greedy = load(Path(__file__).resolve().parents[1] / "data" / "greedy.csv")["comparison", "greedy"]
+        self.assertEqual(compare(rows, greedy), (23, -16, 61))
+
+    def test_greedy_baseline(self):
+        rows = load(Path(__file__).resolve().parents[1] / "data" / "greedy.csv")["comparison", "greedy"]
+        self.assertEqual(summary(rows), (65, 119, 16, 314, 167))
+        self.assertEqual(sum(r["team_score"] == r["opponent_score"] == 0 for r in rows), 118)
+        self.assertEqual([sum(r[field] for r in rows)
+                          for field in ("team_score", "opponent_score")], [158, 65])
+        self.assertEqual(compare(rows, self.selected), (-14, -33, 4))
+
+    def test_previous_release(self):
         self.assertEqual(summary(self.selected), (70, 118, 12, 328, 154))
         self.assertEqual(sum(r["team_score"] == r["opponent_score"] == 0 for r in self.selected), 115)
         self.assertEqual([sum(r[field] for r in self.selected)

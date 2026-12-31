@@ -1,10 +1,10 @@
-"""No A/B planner. Search every turn, including when both opponents are hidden."""
+"""Two agents using the same score-aware Softmax Expectimax search."""
 from collections import deque
 from pacman.capture import CaptureAgent, Directions
 INF = 10**9
 
-def createTeam(firstIndex, secondIndex, isRed, first='OffensiveAgent', second='DefensiveAgent'):
-    memory = dict(roles={})
+def createTeam(firstIndex, secondIndex, isRed, first=None, second=None):
+    memory = {}
     return [Runner(k, memory) for k in (firstIndex, secondIndex)]
 
 class Runner(CaptureAgent):
@@ -33,31 +33,11 @@ class Runner(CaptureAgent):
 
 
     def chooseAction(self, obs):
-        m, i = self.shared, self.index
         self.tactical_turn += 1
-        if 'arena' not in m:
-            m['arena'] = _Arena(self, obs)
-        b = m['arena']
-        state = obs.getAgentState
-        cell = lambda k: b.ids.get(obs.getAgentPosition(k))
-        team = self.getTeam(obs)
-        enemies = [k for k in self.getOpponents(obs) if state(k).isPacman]
-        visible = [k for k in enemies if cell(k) is not None]
-        gates = b.exits[1-i%2]
-        intruders = [cell(k) for k in visible]
-        goals = intruders or gates
-        roles = dict.fromkeys(team, 'attack')
-        if enemies:
-            def priority(k):
-                return (state(k).isPacman, state(k).numCarrying > 0,
-                        min((b.cost[cell(k)][x] for x in goals), default=INF),
-                        m['roles'].get(k) != 'defend', k)
-            roles[min(team, key=priority)] = 'defend'
-        m['roles'] = roles
-        # A responder prioritizes invaders (or the frontier) only for move ordering.
-        reply_goals = goals if roles[i] == 'defend' else ()
-        action = _tactical_action(self, obs, reply_goals)
-        self.past_cells.append(cell(i))
+        if 'arena' not in self.shared:
+            self.shared['arena'] = _Arena(self, obs)
+        action = _tactical_action(self, obs)
+        self.past_cells.append(self.shared['arena'].ids[obs.getAgentPosition(self.index)])
         return action
 
 
@@ -125,7 +105,7 @@ class _Arena:
                 -catches if team else catches)
 
 
-def _tactical_action(agent, obs, reply_goals):
+def _tactical_action(agent, obs):
     """Search the visible local game. A subproblem's value excludes past rewards."""
     from time import perf_counter
     from functools import lru_cache
@@ -217,64 +197,7 @@ def _tactical_action(agent, obs, reply_goals):
             total += side * value
         return total
 
-    # Predict one legal move given the teammate's role and simulated view.
-    mate = me ^ 2
-    defending = agent.shared['roles'].get(mate) == 'defend'
-    coords = tuple(board.ids)  # ids were assigned in insertion order
-
-    @lru_cache(None)
-    def predict_mate(pieces, food, last_move=False):
-        load, x = divmod(pieces[mate], n)
-        cx, cy = coords[x]
-        seen = []
-        view = list(pieces)
-        for j in rivals[mate]:
-            p = pieces[j] % n
-            px, py = coords[p]
-            if abs(cx - px) + abs(cy - py) <= 5:
-                seen.append(p)
-            else:
-                view[j] = -1
-        visible = [j for j in active if view[j] >= 0]
-        opponents = {i: [j for j in rivals[i] if view[j] >= 0] for i in visible}
-        inside = [p for p in seen if owner[p] == who]
-        outside = [p for p in seen if owner[p] != who]
-        gates = dist_to_exit[1-who]  # protected side of each crossing
-        mask = food & board.masks[who]
-        if defending and inside and owner[x] == who:
-            goals = inside
-        elif defending or load or not mask:
-            goals = gates
-        else:
-            goals = (food_choices(x, mask)[2],)
-
-        def tie_break(move):
-            _, y = move
-            exposed = owner[y] != who
-            danger = exposed and any(cost[y][p] <= 1 for p in outside)
-            capture = not exposed and y in inside
-            bank = load > 0 and not exposed
-            distance = min((cost[y][g] for g in goals if g >= 0), default=0)
-            return (not capture, not bank, danger, distance, y == x)
-
-        # Select one branch by the same immediate rewards and position value
-        # used by solve(). Keep the prior ordering only for exact ties.
-        # The scores below are local to prediction, not added to the tree.
-        best_score = -INF
-        best_move = None
-        for move in board.steps[x]:
-            after, left, credit, catches = board.move(view, food, mate, move[1])
-            score = 12 * credit
-            if remaining > horizon:
-                score += 3 * catches
-            if left and not last_move:
-                score += estimate(after, left, visible, opponents, (mate + 1) % 4)
-            score *= 1 - 2 * who
-            if (best_move is None or score > best_score or
-                    (score == best_score and tie_break(move) < tie_break(best_move))):
-                best_score, best_move = score, move
-        return best_move
-
+    coords = tuple(board.ids)
     from math import exp
     temperature = 1.0
 
@@ -313,7 +236,7 @@ def _tactical_action(agent, obs, reply_goals):
         if key in table:
             return table[key]
         nodes += 1
-        if nodes > 5200 or (nodes % 48 == 0 and perf_counter() - start > .105):
+        if (nodes % 48 == 0 and perf_counter() - start > .300):
             raise Limit
         if not food or ply == len(order):
             v = 0.0 if not food or remaining <= horizon else estimate(pieces, food)
@@ -322,15 +245,11 @@ def _tactical_action(agent, obs, reply_goals):
         i = order[ply]
         red = i % 2 == 0
         # Weight opponent actions by their one-step Softmax policy.
-        # Our value is red minus blue. Teammate prediction has one branch.
+        # Our value is red minus blue. Both teammates optimize the same team value.
         chance = i % 2 != who
         best = 0.0 if chance else (-INF if red else INF)
         x = pieces[i] % n
-        if i == mate:
-            last_move = remaining <= horizon and ply == len(order) - 1
-            branches = (predict_mate(pieces, food, last_move),)
-        else:
-            branches = ordered[i].get(x, board.steps[x])
+        branches = ordered[i].get(x, board.steps[x])
         if chance:
             last_move = remaining <= horizon and ply == len(order) - 1
             probabilities = opponent_distribution(pieces, food, i, branches, last_move)
@@ -358,8 +277,6 @@ def _tactical_action(agent, obs, reply_goals):
             if dx <= 1:
                 ordered[i][x] = sorted(board.steps[x], key=lambda m:cost[focus][m[1]])
     actions = ordered[me][root[me] % n]
-    if reply_goals:
-        actions = sorted(actions, key=lambda move: min(cost[move[1]][g] for g in reply_goals))
     chosen = actions[0][0]
     bound = -INF if who == 0 else INF
     try:
@@ -375,7 +292,6 @@ def _tactical_action(agent, obs, reply_goals):
         # Keep the best completed branch, or the first move if none finished.
         pass
     finally:
-        predict_mate.cache_clear()
         food_choices.cache_clear()
         table.clear()
     return chosen

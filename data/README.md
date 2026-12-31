@@ -1,5 +1,7 @@
 # Match records
 
+[current.csv](current.csv) contains the 200 games of the [current policy](../myTeam.py) on the comparison layouts against the same fixed opponent. Run `python3 analyze.py data/current.csv` to summarize the Team MAX results. [greedy.csv](greedy.csv) preserves the same 200 matchups for the preceding one-step teammate model. Its search used 105 ms and 5,200 nodes. The current search uses 300 ms with no node cap.
+
 [reopened.csv](reopened.csv) contains **5,600** completed games from the follow-up experiments. Each row was reconstructed from a referee trace. The file omits names, private source code and raw observations. Use [analyze.py](../analyze.py) to check the food totals and color pairs.
 
 | Split | Policies | Layout IDs | Games per policy | Opponent |
@@ -12,7 +14,7 @@ The key is (split, variant, layout, seed, side). Environment seed 0 is independe
 
 ## Policy IDs
 
-- `softmax-1` is the [selected team](../myTeam.py). The other `softmax-*` policies vary only the temperature. `search` uses fixed-weight minimax. `minimax` adds score-aware risk weights. `uniform` uses uniform Expectimax with those weights. `return` and `utility` each add one extension to `softmax-1`.
+- `softmax-1` identifies the [earlier 328-point release](https://github.com/zmaggiexy/multi-agent-capture/blob/8176cccf229cab4f11ed3f38281130e76a85c066/myTeam.py). The other `softmax-*` policies vary only the temperature. `search` uses fixed-weight minimax. `minimax` adds score-aware risk weights. `uniform` uses uniform Expectimax with those weights. `return` and `utility` each add one extension to `softmax-1`.
 - `original` is the first release, `original-softmax` swaps its search model, and `original-return` adds the deadline rule to that swap.
 - The [planner ablation table](../docs/experiments.md#5-planner-ablations) defines the other ten comparison policies. Each smaller diagnostic below disables a feature of the original planner. Compare these only to the matching 901–950 subset.
 

@@ -7,7 +7,7 @@ import sys
 ROOT = Path(__file__).resolve().parent
 
 
-def summarize(row, events, side, variant="softmax-1", split="local"):
+def summarize(row, events, side, variant="current", split="local"):
     """Reconstruct both gross scores from referee events. The referee returns a net score."""
     if row["status"] != "ok" or row["fault"] or row["agent_timeout"]:
         raise RuntimeError(f"Unfinished match on {row['layout']}: {row['error']}")
